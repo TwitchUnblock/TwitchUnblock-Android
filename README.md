@@ -28,6 +28,8 @@ One app for phones, tablets and Android TV.
 - 📺 **Lives and VODs without a subscription**: lives from the Moldova relay (test) or official Twitch (or your own source or proxy), VODs from Twitch itself.
 - 💬 **The real chat:** Twitch, BTTV, FFZ and 7TV emotes, badges, polls, predictions, hype trains and raids. Settings → Chat: **Timestamps** (the time in front of each message, on by default — turn it off to hide it), deleted messages, bots, gifted subs.
 - 🛡️ **Who's in the chat, and tools for moderators:** delete a message, timeout, ban.
+- 🤝 **Shared chat** 🧪: during a Twitch shared chat session, the chat says which channels it is shared with and shows where each message comes from; lives of the same session read “X and Y” on their cards.
+- 📊 **Video stats and captions** 🧪: player menu → Video stats (resolution, FPS, codecs, bitrate, bandwidth, buffer, latency, dropped frames, source), and Captions when the channel sends them.
 - 🎬 **Picture in picture, background playback, sleep timer, multi-live and downloads.**
 - 🎁 **With your Twitch account:** writing in the chat and your account's follows; channel points, drops and predictions also need the web session (Settings → Account). Following channels and live notifications work without an account too.
 - 🧭 **Twitch recommendations** 🧪: “Live channels for you” under your follows (your account's own list with the web session) and “…'s viewers also watch” on a live channel; Settings → General to turn them off. They can also come first in Discover's Live feed (off by default).
@@ -439,6 +441,38 @@ Kotlin, Jetpack Compose and Media3. The GitHub CI builds every APK; to build loc
   imePadding sur tout l'écran, la saisie reste visible. Bouton deux colonnes (MediaIcons.split / splitFill)
   au-dessus de celui du chat, au bord droit des vidéos, visible seulement quand le mode peut s'appliquer ; le
   réglage, sous « Chat dans le multi-live », n'apparaît que si ce dernier est allumé.
+- **Chat partagé, statistiques vidéo et sous-titres (2 janvier 2027)** 🧪 (comme l'iPhone et le site ; textes
+  communs `stats_*`, `captions`, `captions_off`, `shared_chat_with`, `shared_chat_from`, `collab_two`, `collab_more`) :
+  - *Chat partagé* (chat/SharedChat.kt, ui/SharedChatUi.kt) : en session, Twitch envoie à chaque chaîne les messages
+    des autres avec `source-room-id` (chaîne d'origine, égale à `room-id` pour un message de la chaîne elle-même),
+    `source-id` (le même message dans chaque chat) et `source-badges` (badges de là-bas, `badges` étant vide). Un
+    message venu d'ailleurs porte l'image de sa chaîne devant ses badges (ceux de là-bas : badges de la chaîne
+    d'origine chargés) ; sa fiche dit « Depuis le chat de X » (toucher : sa page). Un même `source-id` n'est montré
+    qu'une fois (direct et historique) ; `sharedchatnotice` prend son vrai type dans `source-msg-id` (filtres) ;
+    CLEARMSG vaut aussi pour `source-id`. Sans compte : la session d'une chaîne par la requête GQL publique
+    `sharedChatSession(channelID:)` (statut, participants, chaîne et son image par `owner`), lue à l'ouverture du
+    chat puis toutes les 2 min (et quand une chaîne inconnue écrit, au plus toutes les 30 s) : bandeau « Chat
+    partagé avec X, Y » au-dessus du chat (téléphone, paysage, TV). Nom et image d'une chaîne d'origine hors
+    session connue : `users(ids:)`, groupés. Cartes des directs (LiveCard, LiveRow, StreamCard de la TV) :
+    « X et Y » / « X et n autres » ; sessions des cartes affichées demandées par 15 (alias), 45 par tour, gardées
+    3 min, les autres chaînes d'une session trouvée comprises. Helix `/shared_chat/session` demande un jeton :
+    pas utilisé.
+  - *Statistiques vidéo* (player/PlaybackStats.kt, ui/VideoStats.kt) : menu ⋮ (téléphone) ou menu du lecteur
+    (TV) → « Statistiques vidéo », panneau en haut à gauche relu chaque seconde : taille de l'image, images/s
+    mesurées (compteurs du décodeur, et celles annoncées si elles diffèrent), codecs (annoncés, sinon le nom du
+    format), débit des 4 derniers segments reçus (sinon celui annoncé), bande passante estimée
+    (`onBandwidthEstimate`), mémoire tampon, latence en direct (`currentLiveOffset`), images perdues (compteurs
+    du décodeur vidéo de la lecture, par `onVideoEnabled` / `onVideoDisabled`), source (nom de la source, « Twitch »
+    pour une VOD) et serveur des segments. Lecture principale et TV (`extras` de PlaybackSession), pas le
+    multi-live.
+  - *Sous-titres* (player/Captions.kt) : CEA-608 dans la vidéo. Twitch ne les déclare pas dans la liste maîtresse
+    (pas de `CLOSED-CAPTIONS`) ; une qualité fixe les expose seule (l'extracteur HLS par défaut de Media3 pose une
+    piste CEA-608 quand rien n'est déclaré), Auto les reçoit par une piste `CC1` ajoutée à la copie jouée
+    (`Captions.declare`), sinon la préparation sans segment de Media3 n'expose que ce qui est déclaré. La piste de
+    texte est choisie en silence (`selectUndeterminedTextLanguage`) : l'entrée « Sous-titres » (Désactivés / pistes
+    trouvées) n'apparaît qu'au premier texte reçu, la vue des sous-titres de PlayerView n'est visible que s'ils sont
+    activés (`PlayerPrefs.captions`, `captions`, retenu ; pas encore dans la sauvegarde), décalée du chat posé sur
+    l'image. Style des sous-titres du système (Accessibilité).
 
 </details>
 
@@ -497,6 +531,8 @@ Une seule APK pour le téléphone, la tablette et Android TV (la TV a sa propre 
 - **Vitesse** de 0,25× à 2× (de 1× à 2× en direct, pour rattraper) : menu ⋮ du lecteur.
 - **Son** : bouton pour couper le son, **Compresseur audio** (menu ⋮ ou Paramètres → Lecteur), **Remplir l'écran (paysage)** (Paramètres → Lecteur) ; bouton **Recharger** ; l'écran reste allumé pendant la lecture.
 - **Audio spatial (écouteurs)** : Automatique ou Désactivé, Paramètres → Lecteur (Android 12L ou plus).
+- **Statistiques vidéo** 🧪 : menu ⋮ du lecteur (menu du lecteur sur Android TV) ; un petit panneau par-dessus la vidéo, mis à jour chaque seconde : résolution, images/s, codecs, débit de la qualité en cours, bande passante estimée, mémoire tampon, latence (en direct), images perdues et source. La croix (ou la même entrée) le ferme.
+- **Sous-titres** 🧪 : quand la chaîne en envoie (sous-titres codés dans la vidéo), menu ⋮ → **Sous-titres** : Désactivés ou la piste trouvée ; le choix est retenu d'un direct à l'autre. L'entrée n'apparaît que sur les directs et VODs qui en ont. Aussi sur Android TV.
 - **Fond flou en plein écran** 🧪 : en paysage, une copie floutée et assombrie de l'image remplace les bandes noires autour de la vidéo (Paramètres → Lecteur, coupé par défaut ; Android 12 ou plus). Coupé en économie d'énergie, avec « Remplir l'écran », en image dans l'image et dans le mini-lecteur ; pas sur Android TV.
 - **Mode flex (pliables)** 🧪 : téléphone à clapet entrouvert, ou pliable posé à moitié ouvert (pli horizontal), la vidéo se met au-dessus du pli ; dessous, le chat s'il est affiché, sinon de grandes tuiles comme le lecteur de YouTube sur les pliables (−10 s, lecture/pause plus large, +10 s sur toute la hauteur libre ; dessous, une carte avec la barre de progression d'une VOD ou « Direct » pour un direct, et une tuile pour couper le son), qui s'effacent au bout de quelques secondes et reviennent d'un toucher sur la zone noire ; le titre et le streamer restent juste au-dessus, avec un bouton du chat qui l'affiche (il prend la place des tuiles) ou le coupe (les tuiles reviennent). L'heure et les barres du système sont masquées dans cette pose. Hors de cette pose, rien ne change.
 - **Minuteur de veille** : menu ⋮ du lecteur ; 15, 30 ou 45 min, 1 h, 2 h ou **Personnalisé…** (1 à 600 min, lancé par son bouton ou la touche Valider du clavier, hors limites dit sous le champ), prolongeable de 15 min ; la durée choisie reste affichée tant qu'il tourne, aussi sur Android TV 🧪.
@@ -544,6 +580,7 @@ Une seule APK pour le téléphone, la tablette et Android TV (la TV a sa propre 
 - **Filtres** (Paramètres → Chat) : mots masqués, personnes masquées, mots surlignés, bots, subs offerts, commandes ; premier message d'un spectateur et annonces des modos mis en avant. Banni d'un chat : lecture seule, avec **Réessayer avec mon compte**.
 - **Modes du salon** affichés (emotes uniquement, abonnés, followers, mode lent…) et règles du chat à accepter.
 - **Ce qui empêche encore d'écrire** 🧪, dit au-dessus du champ (compte connecté ; rien pour la chaîne, ses modérateurs et ses VIP), une ligne à la fois : pas follower d'un chat réservé aux followers (avec **Suivre** si la session web est connectée), temps de follow qui reste compté à la seconde, chat réservé aux abonnés (avec **S'abonner**), attente du mode lent après un message.
+- **Chat partagé** 🧪 (Twitch : plusieurs chaînes en direct ensemble partagent un chat) : un bandeau discret « Chat partagé avec X, Y » au-dessus du chat, l'image de la chaîne d'origine devant un message venu d'une autre chaîne (sa fiche dit « Depuis le chat de X »), jamais deux fois le même message. Sur les cartes des directs, « X et Y » (ou « X et 2 autres ») pour les chaînes d'une même session. Sans compte, aussi sur Android TV.
 - **Synchro avec la vidéo** : le chat attend l'image (pastille « ⏱ −6 s ») ; toucher la pastille coupe ou rallume la synchro, appui long pour avancer ou retarder d'une seconde.
 - Menu **⋯** du chat : **Chat seul**, **Recharger émoticônes et badges**, **Reconnecter le chat**, **Couleur du pseudo**, **Chatteurs**, **Commandes des bots**.
 - **Dans le chat** (menu ⋯, à la place de « Chatteurs ») : comme l'onglet Communauté de Twitch, la chaîne, ses modérateurs, ses VIP puis les autres, avec une recherche ; toucher quelqu'un ouvre sa fiche. Twitch ne donne la liste entière qu'aux modérateurs (après **Activer les outils de modération**) ; pour les autres, les personnes qui ont écrit depuis l'ouverture du chat, rangées d'après leurs badges.
@@ -626,6 +663,7 @@ Une seule APK pour le téléphone, la tablette et Android TV (la TV a sa propre 
 - **Accueil** : annonces, **Suivis** en direct, **Top streams**, **Catégories du moment**, rangée **Continuer à regarder** (place réglable dans Compte ; **Reprendre**, **Retirer de la liste**).
 - **Suivis** (compte, ou chaînes suivies sur la TV), avec **Chaînes live pour toi** 🧪 après les directs suivis (celles de la langue de l'app : pas de session web sur la TV) ; recherche, page d'une chaîne (**Suivre** sur la TV, **Vidéos**, **Clips** par période, **Collections**, et en direct la rangée **Les spectateurs de … regardent aussi** 🧪) ; appui long sur le bouton central : **Masquer cette chaîne**, la catégorie ou un tag.
 - **Lecteur** plein écran avec le chat posé dessus (retenu par chaîne) et le bandeau des pauses pub ; menu (↑ ou Menu) : **Qualité** (retenue), **Chat** (afficher, côté, hauteur, **Garder pour toutes les chaînes**, **Revenir au réglage par défaut**), **Minuteur de veille**, **Voir la chaîne**, **Ajouter au multi-live**, source du direct. À la fin d'un direct : « Le live est terminé », avec **Voir les VODs** et **Réessayer** ; après une coupure du réseau, la lecture repart seule. 🧪
+- **Statistiques vidéo** 🧪 et **Sous-titres** 🧪 (quand la chaîne en envoie) dans le menu du lecteur ; bandeau du **chat partagé** au-dessus du chat posé sur l'image.
 - **Multi-live** : **Ajouter une chaîne ou une VOD**, **Audio uniquement**, **Retirer du multi-live**.
 - Pas sur la TV : vitesse, compresseur, chapitres, heure réelle, retour en arrière du direct, image dans l'image et arrière-plan, écrire dans le chat, bandeaux, synchro du chat, points, drops, téléchargements, signalements, Ma source / Mon proxy, thèmes.
 
@@ -814,6 +852,8 @@ La **taille du texte** du chat (*Font size*) n'est pas dans cette carte : c'est 
 - **Source du direct** (*Live source*) — même menu, ligne « Source du direct : … ▾ » · choisir une source la met en tête de « Ordre des sources du direct » et relance le direct par elle.
 - **Vitesse** (*Speed*) — menu ⋮ du lecteur · de 0,25× à 2× (de 1× à 2× en direct, pour rattraper un direct reculé) ; retenue d'une VOD à l'autre, les clips repartent à 1×. Synchronisé avec le compte Twitch.
 - **Compresseur audio** (*Audio compressor*) — menu ⋮ du lecteur · le même réglage que dans Paramètres → Lecteur.
+- **Sous-titres** (*Captions*) 🧪 — menu ⋮ du lecteur (et menu du lecteur sur Android TV), seulement quand la chaîne en envoie · par défaut : Désactivés (*Off*) ; choisir une piste (« CC1 ») les affiche sur l'image, et le choix vaut pour les directs suivants qui en ont.
+- **Statistiques vidéo** (*Video stats*) 🧪 — menu ⋮ du lecteur (et menu du lecteur sur Android TV) · affiche ou masque le panneau ; gardé jusqu'à la fermeture de l'app.
 - **Image verticale** (*Vertical video*) — bouton rond sur l'image d'un direct qui en a une · choix retenu : les directs suivants qui ont une image verticale partent dessus.
 - **Bouton du chat en paysage** — dans le lecteur · passe par « Chat : colonne », « Chat : superposé » et « Chat : masqué » (masqué par défaut) ; le choix est retenu.
 - **Chat masqué sur cette chaîne** (*Chat hidden on this channel*) — bouton du chat en paysage · masquer le chat ne vaut que pour la chaîne regardée (200 chaînes au plus) ; appui long sur le bouton : **Garder pour toutes les chaînes** (*Use for all channels*) ou **Revenir au réglage par défaut** (*Back to the default*).

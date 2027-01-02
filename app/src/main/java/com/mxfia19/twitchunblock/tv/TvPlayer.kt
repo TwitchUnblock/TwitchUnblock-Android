@@ -57,7 +57,12 @@ import com.mxfia19.twitchunblock.ui.LiveEnd
 import com.mxfia19.twitchunblock.ui.LiveEndWatcher
 import com.mxfia19.twitchunblock.ui.NetworkResume
 import com.mxfia19.twitchunblock.ui.PlayerOverlay
+import com.mxfia19.twitchunblock.ui.SharedChatBanner
 import com.mxfia19.twitchunblock.ui.TU
+import com.mxfia19.twitchunblock.ui.VideoStatsPanel
+import com.mxfia19.twitchunblock.ui.VideoStatsUi
+import com.mxfia19.twitchunblock.ui.captionsEntry
+import com.mxfia19.twitchunblock.ui.showCaptions
 import com.mxfia19.twitchunblock.ui.sourceName
 import kotlinx.coroutines.delay
 
@@ -69,7 +74,7 @@ fun TvPlayer(request: PlayRequest, onMulti: (String) -> Unit = {}, onChannel: (S
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Pas de session média ni d'image dans l'image sur la TV.
-    val session = remember { PlaybackSession(context, scope, main = false, history = true) }
+    val session = remember { PlaybackSession(context, scope, main = false, history = true, extras = true) }
     var menu by remember { mutableStateOf(false) }
     var refocus by remember { mutableStateOf(0) }
     var hint by remember { mutableStateOf(true) }
@@ -166,6 +171,8 @@ fun TvPlayer(request: PlayRequest, onMulti: (String) -> Unit = {}, onChannel: (S
             },
             update = { view ->
                 if (view.player !== session.player) view.player = session.player
+                // Sous-titres codés, s'il en arrive et s'ils sont activés (Captions.kt).
+                view.showCaptions(session.captions?.showing == true)
                 if (!menu && !ended && refocus > 0) view.post { view.requestFocus() }
             },
             // Vue retirée : elle lâche le lecteur (écouteurs, activité retenue).
@@ -192,7 +199,12 @@ fun TvPlayer(request: PlayRequest, onMulti: (String) -> Unit = {}, onChannel: (S
                          end = if (beside && place.side == "right") 340.dp else 24.dp))
         }
         PlayerOverlay(session, Modifier.align(Alignment.Center))
-        if (hint && session.state is PlaybackSession.State.Ready) {
+        // Statistiques vidéo (menu du lecteur) : du côté opposé au chat posé à gauche.
+        if (VideoStatsUi.open) {
+            VideoStatsPanel(session, Modifier.align(if (chatOn && place.side == "left") Alignment.TopEnd else Alignment.TopStart)
+                .padding(24.dp), tv = true)
+        }
+        if (hint && session.state is PlaybackSession.State.Ready && !VideoStatsUi.open) {
             Column(Modifier.align(Alignment.TopStart).padding(24.dp).clip(RoundedCornerShape(10.dp))
                 .background(Color(0xB3000000)).padding(14.dp)) {
                 Text(session.shownTitle.ifEmpty { session.channelName ?: "" }, color = Color.White, fontSize = 18.sp,
@@ -257,8 +269,12 @@ private fun TvChat(chat: ChatClient, modifier: Modifier) {
         if (chat.messages.isNotEmpty()) list.scrollToItem(chat.messages.size - 1)
     }
     // Posé sur l'image (fond de TvChatOverlay) ; peu de messages : calés en bas.
-    LazyColumn(state = list, modifier = modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.Bottom) {
-        items(chat.messages, key = { it.id }) { m -> ChatMessageRow(m, emoteSize = 26.sp, fontSize = 16.sp) }
+    // Chat partagé en cours : avec quelles chaînes, au-dessus (SharedChatUi.kt).
+    Column(modifier) {
+        SharedChatBanner(chat, translucent = true, fontSize = 14)
+        LazyColumn(state = list, modifier = Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.Bottom) {
+            items(chat.messages, key = { it.id }) { m -> ChatMessageRow(m, emoteSize = 26.sp, fontSize = 16.sp) }
+        }
     }
 }
 
@@ -269,7 +285,9 @@ private fun TvPlayerMenu(session: PlaybackSession, hasChat: Boolean, modifier: M
     var sleep by remember { mutableStateOf(false) }
     // Sous-menu Chat : affiché ou masqué, et sa place (TvChatMenu).
     var chatMenu by remember { mutableStateOf(false) }
-    LaunchedEffect(sleep, chatMenu) {
+    // Sous-menu Sous-titres : désactivés ou une piste (Captions.kt).
+    var captionsMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(sleep, chatMenu, captionsMenu) {
         runCatching { first.requestFocus() }
             .onFailure { Logger.trace("TV", "Focus non posé sur le menu du lecteur", it.javaClass.simpleName) }
     }
@@ -280,6 +298,8 @@ private fun TvPlayerMenu(session: PlaybackSession, hasChat: Boolean, modifier: M
     ) {
         if (chatMenu) {
             TvChatMenu(session.channelLogin, first, onDone)
+        } else if (captionsMenu) {
+            TvCaptionsMenu(session, first, onDone)
         } else if (sleep) {
             // Minuterie en cours : la durée choisie reste affichée, et cochée si
             // c'est l'une des durées proposées.
@@ -299,14 +319,16 @@ private fun TvPlayerMenu(session: PlaybackSession, hasChat: Boolean, modifier: M
                 }
             }
         } else {
-            MainMenu(session, hasChat, first, onMulti, onChannel, onDone, onChat = { chatMenu = true }) { sleep = true }
+            MainMenu(session, hasChat, first, onMulti, onChannel, onDone, onChat = { chatMenu = true },
+                     onCaptions = { captionsMenu = true }) { sleep = true }
         }
     }
 }
 
 @Composable
 private fun MainMenu(session: PlaybackSession, hasChat: Boolean, first: FocusRequester, onMulti: (String) -> Unit,
-                     onChannel: (String) -> Unit, onDone: () -> Unit, onChat: () -> Unit, onSleep: () -> Unit) {
+                     onChannel: (String) -> Unit, onDone: () -> Unit, onChat: () -> Unit, onCaptions: () -> Unit,
+                     onSleep: () -> Unit) {
         // Focus sur le premier bouton du menu, même sans qualités (encore en chargement).
         val firstOn = if (session.qualities.isEmpty()) (if (hasChat) "chat" else "sleep") else "quality"
         Text(AppState.t("quality"), color = TU.muted, fontSize = 14.sp)
@@ -330,6 +352,16 @@ private fun MainMenu(session: PlaybackSession, hasChat: Boolean, first: FocusReq
                  modifier = (if (firstOn == "sleep") Modifier.focusRequester(first) else Modifier).fillMaxWidth()) {
             onSleep()
         }
+        // Sous-titres : seulement quand le flux en envoie (Captions.kt).
+        if (session.captions?.available == true) {
+            TvButton(captionsEntry(session), modifier = Modifier.fillMaxWidth()) { onCaptions() }
+        }
+        // Statistiques vidéo par-dessus l'image (VideoStats.kt).
+        TvButton(AppState.t("stats_title") + if (VideoStatsUi.open) "  ✓" else "", selected = VideoStatsUi.open,
+                 modifier = Modifier.fillMaxWidth()) {
+            VideoStatsUi.toggle()
+            onDone()
+        }
         // Page de la chaîne (vidéos, clips, collections) : le lecteur se ferme.
         session.channelLogin?.let { channel ->
             TvButton(AppState.t("tv_open_channel"), modifier = Modifier.fillMaxWidth()) { onChannel(channel) }
@@ -342,4 +374,27 @@ private fun MainMenu(session: PlaybackSession, hasChat: Boolean, first: FocusReq
             }
         }
         session.source?.let { Text(AppState.t("live_source") + " : " + sourceName(it), color = TU.muted, fontSize = 13.sp) }
+}
+
+/** Sous-menu Sous-titres : désactivés, ou une des pistes trouvées ; le choix
+ *  est retenu (Captions.kt), comme sur le téléphone. */
+@Composable
+private fun TvCaptionsMenu(session: PlaybackSession, first: FocusRequester, onDone: () -> Unit) {
+    val cc = session.captions ?: return
+    val choice = cc.choice
+    val labels = cc.labels.ifEmpty { listOf("CC1") }
+    // Piste retenue absente de ce flux : c'est la première qui s'affiche.
+    val shown = if (choice.isEmpty()) null else choice.takeIf { it in labels } ?: labels.first()
+    Text(AppState.t("captions"), color = TU.muted, fontSize = 14.sp)
+    TvButton(AppState.t("captions_off") + if (shown == null) "  ✓" else "", selected = shown == null,
+             modifier = Modifier.focusRequester(first).fillMaxWidth()) {
+        cc.choose(null)
+        onDone()
+    }
+    for (label in labels) {
+        TvButton(label + if (label == shown) "  ✓" else "", selected = label == shown, modifier = Modifier.fillMaxWidth()) {
+            cc.choose(label)
+            onDone()
+        }
+    }
 }

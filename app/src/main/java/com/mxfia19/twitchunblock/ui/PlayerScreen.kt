@@ -152,6 +152,8 @@ fun VideoSurface(session: PlaybackSession, modifier: Modifier = Modifier, onFull
             view.bind(session, gestures = controls, fill = fill, muted = muted)
             view.setAmbient(ambient)
             view.insetControls(chatInset)
+            // Sous-titres codés, s'il en arrive et s'ils sont activés (Captions.kt).
+            view.showCaptions(session.captions?.showing == true, chatInset)
             // Série 6 : chapitres sur la barre (PlayerControls.kt), glissé vers
             // le bas pour réduire le lecteur (MiniPlayer.kt).
             view.showChapterMarks(if (controls) session.chapters else emptyList())
@@ -663,7 +665,7 @@ private fun MoreMenu(session: PlaybackSession, nav: Navigator) {
     val context = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var open by remember { mutableStateOf(false) }
-    var page by remember { mutableStateOf(0) }   // 0 : menu, 1 : minuterie, 3 : chapitres, 4 : vitesse
+    var page by remember { mutableStateOf(0) }   // 0 : menu, 1 : minuterie, 3 : chapitres, 4 : vitesse, 5 : sous-titres
     DisposableEffect(open) {
         PlayerUi.moreMenuOpen = open
         onDispose { PlayerUi.moreMenuOpen = false }
@@ -677,6 +679,7 @@ private fun MoreMenu(session: PlaybackSession, nav: Navigator) {
                 // Série 6 (SleepTimer.kt) : durées, autre durée, temps restant, +15 min.
                 1 -> SleepMenuItems(SessionSleep(session)) { open = false }
                 4 -> SpeedMenuPage(session) { open = false }
+                5 -> CaptionsMenuPage(session) { open = false }
                 3 -> {
                     for (c in session.chapters) {
                         DropdownMenuItem(
@@ -714,6 +717,15 @@ private fun MoreMenu(session: PlaybackSession, nav: Navigator) {
                     )
                     // Vitesse, aller à une heure, compresseur audio (PlayerAddons.kt).
                     PlayerMenuExtras(session, onSpeed = { page = 4 }) { open = false }
+                    // Sous-titres : seulement quand le flux en envoie (Captions.kt).
+                    if (session.captions?.available == true) {
+                        DropdownMenuItem(text = { Text(captionsEntry(session)) }, onClick = { page = 5 })
+                    }
+                    // Statistiques vidéo par-dessus l'image (VideoStats.kt).
+                    if (session.stats != null) {
+                        DropdownMenuItem(text = { Text(AppState.t("stats_title") + if (VideoStatsUi.open) "  ✓" else "") },
+                                         onClick = { open = false; VideoStatsUi.toggle() })
+                    }
                     ClipMenuItems(session, nav) { open = false }
                     val vod = session.vodId
                     if (vod != null && !session.isOffline && session.state is PlaybackSession.State.Ready) {

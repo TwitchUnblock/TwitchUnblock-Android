@@ -88,6 +88,16 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         private set
     /** Ce qui empêche encore d'écrire, dit au-dessus du champ (ChatGate.kt). */
     val gate = ChatGate(this, scope)
+    /** Chat partagé (SharedChat.kt) : les autres chaînes de la session en
+     *  cours, par identifiant (bandeau « Chat partagé avec … ») ; vide sans. */
+    var sharedWith by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** Lecture de la session en cours, et la dernière (une nouvelle chaîne
+     *  d'origine la relit, au plus toutes les 30 s). */
+    private var sharedJob: Job? = null
+    private var sharedReadAt = 0L
+    /** Chaînes d'origine dont les badges sont déjà demandés. */
+    private val sourceRooms = HashSet<String>()
     /** Chaîne suivie en direct par BetterTTV (emotes ajoutées, BTTV Pro). */
     private var bttvChannel: String? = null
 
@@ -149,6 +159,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         channelIdHint?.let {
             loadChannelAssets(it)
             followBttv(it)
+            watchSharedSession(it)
         }
         if (Features.chatLoadHistory.value) scope.launch { loadHistory() }
         // Règles et modes : utiles seulement à qui peut écrire.
@@ -159,6 +170,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
     fun stop() {
         Logger.trace("CHAT", "Chat fermé", "#$channel")
         stopped = true
+        sharedJob?.cancel()
         bttvChannel?.let { BttvLive.leave(it) }
         bttvChannel = null
         reconnectJob?.cancel()
@@ -295,7 +307,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         fun redo(m: ChatMessage): ChatMessage {
             if (m.login.isEmpty()) return m
             val tokens = ChatText.retokenize(m.tokens, id, m.userId)
-            val badges = m.badgeIds.mapNotNull { Badges.url(it, id) }
+            val badges = m.badgeIds.mapNotNull { Badges.url(it, m.sourceRoomId ?: id) }
             return if (tokens == m.tokens && badges == m.badges) m else m.copy(tokens = tokens, badges = badges)
         }
         var changed = false
@@ -434,7 +446,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
                 "PING" -> ws.send("PONG :tmi.twitch.tv")
                 "PRIVMSG" -> build(line)?.let { noteTraffic(); noteChatter(it); publish(it) }
                 "USERNOTICE" -> notice(line)
-                "CLEARMSG" -> line.tags["target-msg-id"]?.let { id -> markDeleted { it.id == id } }
+                "CLEARMSG" -> line.tags["target-msg-id"]?.let { id -> markDeleted { it.id == id || it.sourceId == id } }
                 "CLEARCHAT" -> clearChat(line)
                 "USERSTATE", "GLOBALUSERSTATE" -> {
                     // USERSTATE après un envoi : il est passé (removeRecentEcho).
@@ -474,6 +486,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
                             channelId = id
                             loadChannelAssets(id)
                             refreshAssets()
+                            watchSharedSession(id)
                         }
                         followBttv(id)
                     }
@@ -681,8 +694,9 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
     }
 
     private fun add(m: ChatMessage) {
-        // Identifiants uniques (clés de la liste) : un message reçu deux fois est ignoré.
-        if (messages.any { it.id == m.id }) return
+        // Identifiants uniques (clés de la liste) : un message reçu deux fois est
+        // ignoré ; en chat partagé, le même message (source-id) aussi.
+        if (messages.any { it.id == m.id || (m.sourceId != null && it.sourceId == m.sourceId) }) return
         messages.add(striped(m))
         while (messages.size > 300) messages.removeAt(0)
     }
@@ -718,7 +732,11 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
      *  message mis en avant dans sa couleur, comme buildNotice (iOS). Partagé
      *  par le direct et l'historique. */
     private fun noticeMessage(line: IrcLine, historical: Boolean = false): ChatMessage? {
-        val kind = line.tags["msg-id"]
+        // Chat partagé : la notice d'une autre chaîne (sharedchatnotice) porte
+        // son vrai type dans source-msg-id (abonnement, raid, annonce…).
+        val kind = line.tags["msg-id"].let { id ->
+            if (id == "sharedchatnotice") line.tags["source-msg-id"]?.takeIf { it.isNotEmpty() } ?: id else id
+        }
         val announce = kind == "announcement"
         var systemText = if (announce) null else line.tags["system-msg"]?.takeIf { it.isNotBlank() }
         var raider: String? = null
@@ -782,13 +800,19 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         val tokens = if (text.isEmpty()) emptyList()
                      else ChatText.tokens(text, line.tags["emotes"], channelId, userId, line.tags["gifs"])
         val highlight = me != null && login != me && mention(me).containsMatchIn(text.lowercase())
-        val badgeIds = (line.tags["badges"] ?: "").split(',').filter { it.contains('/') }
+        // Chat partagé : message venu d'une autre chaîne de la session (ses
+        // badges sont ceux de là-bas, source-badges).
+        val room = line.tags["room-id"]?.takeIf { it.isNotEmpty() } ?: channelId
+        val sourceRoom = line.tags["source-room-id"]?.takeIf { it.isNotEmpty() && it != room }
+        val badgeIds = ((if (sourceRoom != null) line.tags["source-badges"] else null) ?: line.tags["badges"] ?: "")
+            .split(',').filter { it.contains('/') }
+        if (sourceRoom != null) noteSource(sourceRoom, historical)
         return ChatMessage(
             id = line.tags["id"] ?: "m-${System.nanoTime()}",
             login = login,
             name = line.tags["display-name"]?.takeIf { it.isNotEmpty() } ?: login,
             color = ChatColors.parse(line.tags["color"], login),
-            badges = badgeIds.mapNotNull { Badges.url(it, channelId) },
+            badges = badgeIds.mapNotNull { Badges.url(it, sourceRoom ?: channelId) },
             tokens = tokens,
             action = action,
             highlight = highlight,
@@ -803,7 +827,53 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
             threadId = (line.tags["reply-thread-parent-msg-id"] ?: line.tags["reply-parent-msg-id"])?.takeIf { it.isNotEmpty() },
             firstMessage = line.tags["first-msg"] == "1",
             historical = historical,
+            sourceRoomId = sourceRoom,
+            sourceId = line.tags["source-id"]?.takeIf { it.isNotEmpty() },
         )
+    }
+
+    // ── Chat partagé (SharedChat.kt) ──
+
+    /** Session de chat partagé de la chaîne : lue à l'ouverture, puis toutes
+     *  les 2 min tant que le chat est ouvert (une session commence ou finit
+     *  en plein direct). Sans réponse, la liste d'avant reste. */
+    private fun watchSharedSession(id: String) {
+        sharedJob?.cancel()
+        sharedJob = scope.launch {
+            while (!stopped) {
+                readSharedSession(id)
+                delay(120_000)
+            }
+        }
+    }
+
+    private suspend fun readSharedSession(id: String) {
+        sharedReadAt = System.currentTimeMillis()
+        val list = SharedChat.session(id) ?: return
+        if (stopped || id != channelId) return
+        val others = list.map { it.id }.filter { it != id }
+        if (others != sharedWith) {
+            Logger.info("CHAT", if (others.isEmpty()) "Chat partagé : fini" else "Chat partagé",
+                        "#$channel" + if (others.isEmpty()) "" else " · " + list.filter { it.id != id }.joinToString(", ") { it.login })
+            sharedWith = others
+        }
+    }
+
+    /** Message d'une autre chaîne : son nom et son image (SharedChat), ses
+     *  badges ; une chaîne absente de la session connue la fait relire (au
+     *  plus toutes les 30 s), pas pour un message de l'historique. */
+    private fun noteSource(room: String, historical: Boolean) {
+        SharedChat.lookup(room)
+        if (sourceRooms.add(room)) {
+            scope.launch {
+                Badges.loadChannel(room)
+                refreshAssets()
+            }
+        }
+        val id = channelId ?: return
+        if (historical || room in sharedWith || System.currentTimeMillis() - sharedReadAt < 30_000) return
+        sharedReadAt = System.currentTimeMillis()
+        scope.launch { readSharedSession(id) }
     }
 
     /** Envoie un message (compte connecté). true s'il est parti. `replyTo` :
@@ -918,7 +988,10 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         Logger.trace("CHAT", "Historique reçu", "#$channel · ${lines.size} lignes · ${old.size} gardées")
         if (old.isEmpty()) return
         val known = messages.map { it.id }.toHashSet()
-        val fresh = old.filter { it.id !in known }.distinctBy { it.id }.toMutableList()
+        // Chat partagé : le même message (source-id) une seule fois.
+        val knownSources = messages.mapNotNull { it.sourceId }.toHashSet()
+        val fresh = old.filter { it.id !in known && (it.sourceId == null || it.sourceId !in knownSources) }
+            .distinctBy { it.id }.distinctBy { it.sourceId ?: it.id }.toMutableList()
         // Fond alterné : en remontant depuis la plus ancienne ligne visible
         // déjà là ; celles déjà affichées ne changent pas.
         var alt = messages.firstOrNull { !hiddenByFilters(it) }?.alt ?: true

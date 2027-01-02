@@ -73,6 +73,12 @@ data class ChatMessage(
     /** Fond alterné : ligne teintée (une sur deux parmi celles affichées),
      *  fixé à l'arrivée pour ne rien inverser quand la liste avance. */
     val alt: Boolean = false,
+    /** Chat partagé (SharedChat.kt) : chaîne d'origine d'un message venu
+     *  d'une autre chaîne de la session (tag source-room-id), null pour un
+     *  message de ce chat ; et l'identifiant d'origine (source-id), le même
+     *  dans chaque chat de la session : un message n'est montré qu'une fois. */
+    val sourceRoomId: String? = null,
+    val sourceId: String? = null,
 )
 
 /** Ligne IRC lue : tags, préfixe, commande, paramètres, texte final. */

@@ -431,7 +431,11 @@ private fun MiniVideo(session: PlaybackSession) {
                 player = session.player
             }
         },
-        update = { view -> if (view.player !== session.player) view.player = session.player },
+        update = { view ->
+            if (view.player !== session.player) view.player = session.player
+            // Sous-titres codés : seulement s'ils sont activés (Captions.kt).
+            view.showCaptions(session.captions?.showing == true)
+        },
         onRelease = { view -> view.player = null },
         modifier = Modifier.fillMaxSize(),
     )

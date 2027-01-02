@@ -120,7 +120,8 @@ fun StreamCard(stream: TwitchStream, modifier: Modifier = Modifier, onLongClick:
         Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
             Text(stream.title, color = TU.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                  maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(stream.name, color = TU.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // « X et Y » : directs en commun (chat partagé, SharedChatUi.kt).
+            Text(collabName(stream), color = TU.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (stream.game.isNotEmpty()) {
                 Text(stream.game, color = TU.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

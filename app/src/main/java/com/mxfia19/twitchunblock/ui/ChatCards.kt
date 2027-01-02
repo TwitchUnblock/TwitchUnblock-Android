@@ -151,6 +151,10 @@ fun UserCard(login: String, client: ChatClient, onMention: ((String) -> Unit)?, 
                     Text(AppState.t("user_followed").replace("{d}", Format.shortDate(it)), color = TU.muted, fontSize = 12.sp,
                          modifier = Modifier.padding(top = 2.dp))
                 }
+                // Chat partagé : le message touché vient du chat d'une autre chaîne.
+                message?.sourceRoomId?.let { room ->
+                    SharedChatOrigin(room, Modifier.padding(top = 6.dp), onOpenChannel?.let { open -> { ch: String -> onClose(); open(ch) } })
+                }
                 Column(Modifier.padding(top = 6.dp)) {
                     if (canReply && message != null) {
                         LinkRow("↩ " + AppState.t("thread_reply_to") + " @" + message.name) { replying = true }
@@ -288,7 +292,7 @@ fun EmoteCard(emote: ChatToken.Emote, onInsert: ((String) -> Unit)? = null, onOp
                     "badge" -> BadgeContent(emote)
                     "gif" -> GifContent(emote)
                     else -> EmoteContent(emote, onInsert?.let { insert -> { name: String -> onClose(); insert(name) } },
-                                         onOpenChannel?.let { open -> { login: String -> onClose(); open(login) } })
+                                         onOpenChannel?.let { open -> { ch: String -> onClose(); open(ch) } })
                 }
             }
         },

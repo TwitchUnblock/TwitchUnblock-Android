@@ -333,6 +333,14 @@ fun PlayerVideoOverlay(session: PlaybackSession) {
         }
         // Volume ou luminosité réglés en glissant (série 7).
         LevelIndicator(Modifier.align(Alignment.Center))
+        // Statistiques vidéo (menu ⋮, VideoStats.kt) : en haut à gauche, sous
+        // le titre et les pastilles quand les commandes sont affichées.
+        if (VideoStatsUi.open && session.stats != null) {
+            val statsTop = if (controls && ready) (if (landscape) 72.dp else 40.dp) else 8.dp
+            VideoStatsPanel(session, Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = statsTop)) {
+                VideoStatsUi.toggle()
+            }
+        }
     }
 }
 

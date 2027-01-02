@@ -223,6 +223,14 @@ fun chatLine(m: ChatMessage, emoteSize: TextUnit, timestamp: Boolean = false,
         // Repêché dans l'historique : sans ce repère, on croit avoir vu la
         // conversation se dérouler alors qu'elle a eu lieu avant l'arrivée.
         if (m.historical) withStyle(SpanStyle(color = TU.muted, fontSize = small)) { append("🕘 ") }
+        // Chat partagé : l'image de la chaîne d'où vient le message (SharedChatUi.kt).
+        m.sourceRoomId?.let { room ->
+            inline["src"] = InlineTextContent(Placeholder(badge, badge, PlaceholderVerticalAlign.Center)) {
+                SharedChatAvatar(room, Modifier.fillMaxSize())
+            }
+            appendInlineContent("src", "[src]")
+            append(" ")
+        }
         m.badges.forEachIndexed { i, url ->
             val id = "b$i"
             inline[id] = InlineTextContent(Placeholder(badge, badge, PlaceholderVerticalAlign.Center)) {
@@ -408,6 +416,8 @@ fun ChatPanel(client: ChatClient, modifier: Modifier = Modifier, onOpenChannel: 
     val background = if (translucent) Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.6f))))
                      else Modifier.background(TU.bg)
     Column(modifier.then(background)) {
+        // Chat partagé en cours : avec quelles chaînes (SharedChatUi.kt).
+        SharedChatBanner(client, translucent)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(visible, key = { _, m -> m.id }) { _, m ->

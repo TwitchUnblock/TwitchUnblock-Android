@@ -173,7 +173,8 @@ fun LiveCard(stream: TwitchStream, pinned: Boolean, showGame: Boolean, modifier:
                     PinMark()
                     Spacer(Modifier.width(3.dp))
                 }
-                Text(stream.name, color = TU.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // « X et Y » : directs en commun (chat partagé, SharedChatUi.kt).
+                Text(collabName(stream), color = TU.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (showGame && stream.game.isNotEmpty()) {
                 Text(stream.game, color = TU.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -207,7 +208,7 @@ fun LiveRow(stream: TwitchStream, pinned: Boolean, showGame: Boolean, modifier: 
                     PinMark()
                     Spacer(Modifier.width(3.dp))
                 }
-                Text(stream.name, color = TU.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                Text(collabName(stream), color = TU.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                      overflow = TextOverflow.Ellipsis)
             }
             if (stream.title.isNotEmpty()) {

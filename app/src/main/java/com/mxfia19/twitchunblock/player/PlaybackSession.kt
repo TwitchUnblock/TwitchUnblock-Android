@@ -55,7 +55,7 @@ sealed class PlayRequest {
  * tuiles du multi-live) ; les directs de la TV n'y entraient pas.
  */
 class PlaybackSession(private val context: Context, parent: CoroutineScope, private val main: Boolean = true,
-                      audioFocus: Boolean = true, private val history: Boolean = main) {
+                      audioFocus: Boolean = true, private val history: Boolean = main, extras: Boolean = main) {
     sealed class State {
         /** `step` : source en cours d'essai (« as », « al », « eu », « twitch », « worker »). */
         data class Loading(val step: String? = null) : State()
@@ -69,6 +69,12 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
 
     val player: ExoPlayer = PlayerFactory.build(context, audioFocus)
+
+    /** Statistiques vidéo (panneau du lecteur, PlaybackStats) et sous-titres
+     *  codés (Captions) : lecture principale du téléphone et TV (`extras`),
+     *  pas les tuiles du multi-live. */
+    val stats: PlaybackStats? = if (extras) PlaybackStats(player) else null
+    val captions: Captions? = if (extras) Captions(player) else null
 
     var state by mutableStateOf<State>(State.Loading())
         private set
@@ -290,6 +296,8 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
         seekJob?.cancel()
         titlesJob?.cancel()
         momentTitle = null
+        stats?.reset()
+        captions?.reset()
         deadCheck?.cancel()
         deadPlaylist.reset()
         val sameLive = req is PlayRequest.Live && req.login.lowercase() == channelLogin?.lowercase()
@@ -562,7 +570,9 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
             .apply { avatar?.let { setArtworkUri(Uri.parse(it)) } }
             .build()
         val item = if (Quality.isAuto(key) && master.text != null) {
-            val data = Base64.encodeToString(master.text!!.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            // Sous-titres codés : une piste CC1 déclarée dans la copie jouée (Captions.declare).
+            val text = master.text!!.let { if (captions != null) Captions.declare(it) else it }
+            val data = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
             MediaItem.Builder().setUri("data:application/vnd.apple.mpegurl;base64,$data")
                 .setMimeType(MimeTypes.APPLICATION_M3U8).setMediaMetadata(metadata).build()
         } else {

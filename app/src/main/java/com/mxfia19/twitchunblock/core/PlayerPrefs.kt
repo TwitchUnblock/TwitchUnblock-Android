@@ -40,6 +40,11 @@ object PlayerPrefs {
      *  « android_spatialAudio » dans la sauvegarde. */
     val spatialAudio = stringPref("spatial_audio", "auto")
 
+    /** Sous-titres codés choisis dans le lecteur (Captions.kt) : le libellé
+     *  de la piste (« CC1 »), vide quand ils sont désactivés (par défaut).
+     *  Retenu d'un direct à l'autre, appliqué dès qu'une chaîne en envoie. */
+    val captions = stringPref("captions", "")
+
     fun setSpatialAudio(v: String) {
         if (v != "auto" && v != "off") return
         spatialAudio.set(v)
