@@ -1290,6 +1290,8 @@
   "settings_player": "Lecteur",
   "settings_search": "Rechercher un réglage",
   "settings_search_none": "Aucun réglage ne correspond.",
+  "settings_show_tags": "Afficher les tags",
+  "settings_show_tags_sub": "Sous le titre des lives. Les tags masqués le restent.",
   "settings_source": "Serveur / Source Vidéo",
   "settings_twitch_extras": "Points, drops et prédictions",
   "share": "Partager",

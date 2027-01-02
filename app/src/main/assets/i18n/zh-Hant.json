@@ -1289,6 +1289,8 @@
   "settings_player": "播放器",
   "settings_search": "搜尋設定",
   "settings_search_none": "找不到符合的設定。",
+  "settings_show_tags": "顯示標籤",
+  "settings_show_tags_sub": "顯示在直播標題下方。已隱藏的標籤仍會隱藏。",
   "settings_source": "影片伺服器 / 來源",
   "settings_twitch_extras": "點數、掉寶與賽況預測",
   "share": "分享",

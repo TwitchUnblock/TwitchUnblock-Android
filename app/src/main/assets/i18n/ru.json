@@ -1299,6 +1299,8 @@
   "settings_player": "Плеер",
   "settings_search": "Поиск в настройках",
   "settings_search_none": "Подходящих настроек нет.",
+  "settings_show_tags": "Показывать теги",
+  "settings_show_tags_sub": "Под названием трансляций. Скрытые теги остаются скрытыми.",
   "settings_source": "Видеосервер / источник",
   "settings_twitch_extras": "Баллы, Drops и прогнозы",
   "share": "Поделиться",

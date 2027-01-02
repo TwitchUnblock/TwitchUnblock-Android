@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mxfia19.twitchunblock.core.AppState
+import com.mxfia19.twitchunblock.core.BrowsePrefs
 
 /**
  * Tirer pour actualiser (Material 3). L'indicateur ne tourne que pour le
@@ -90,11 +91,12 @@ fun followFailedText(code: String): String = AppState.t("follow_failed") + if (c
 /**
  * Tags d'un live (langue comprise), comme sous les cartes de Twitch : une
  * seule ligne ; ceux qui ne tiennent pas sont omis, pas tronqués (le premier,
- * trop long à lui seul, est coupé). Comme TagChips (iOS).
+ * trop long à lui seul, est coupé). Comme TagChips (iOS). Rien, pas même
+ * la marge du `modifier`, si « Afficher les tags » est coupé.
  */
 @Composable
 fun TagChips(tags: List<String>, modifier: Modifier = Modifier) {
-    if (tags.isEmpty()) return
+    if (tags.isEmpty() || !BrowsePrefs.showTags.value) return
     Layout(
         content = {
             for (t in tags.take(8)) {

@@ -1290,6 +1290,8 @@
   "settings_player": "Reproductor",
   "settings_search": "Buscar un ajuste",
   "settings_search_none": "Ningún ajuste coincide.",
+  "settings_show_tags": "Mostrar etiquetas",
+  "settings_show_tags_sub": "Bajo el título de cada directo. Las etiquetas ocultas siguen ocultas.",
   "settings_source": "Servidor / Fuente de Video",
   "settings_twitch_extras": "Puntos, drops y predicciones",
   "share": "Compartir",

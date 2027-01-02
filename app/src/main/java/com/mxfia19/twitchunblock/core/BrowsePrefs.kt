@@ -36,6 +36,11 @@ object BrowsePrefs {
     val followedSort = stringPref("followed_sort", "viewers")
     /** Lives en liste (miniature à gauche) au lieu de la grille. */
     val homeList = boolPref("home_list", false)
+    /** Puces des tags sous le titre des lives (TagChips, fil Live de
+     *  Découvrir). Coupé, ni les puces ni leur place ; filtres par tag et
+     *  tags masqués inchangés. Propre à l'appareil (hors de la synchro).
+     *  Sauvegarde : « showTags ». */
+    val showTags = boolPref("show_tags", true)
     /** Recommandations de Twitch (Recommendations.kt) : « Chaînes live pour
      *  toi » sous les suivies, « Les spectateurs de … regardent aussi » pour
      *  un direct. Sauvegarde : « showRecommendations ». */

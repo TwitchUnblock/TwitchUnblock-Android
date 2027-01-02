@@ -1290,6 +1290,8 @@
   "settings_player": "Player",
   "settings_search": "Search settings",
   "settings_search_none": "No matching setting.",
+  "settings_show_tags": "Show tags",
+  "settings_show_tags_sub": "Under each live's title. Hidden tags stay hidden.",
   "settings_source": "Video Server / Source",
   "settings_twitch_extras": "Points, drops and predictions",
   "share": "Share",

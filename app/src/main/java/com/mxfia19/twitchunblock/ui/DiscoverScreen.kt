@@ -558,7 +558,8 @@ private fun FeedPager(mode: String, count: Int, live: Boolean, lives: List<Twitc
                                  Text(s.title, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 2,
                                       overflow = TextOverflow.Ellipsis)
                              }
-                             if (s.tags.isNotEmpty()) {
+                             // Réglage « Afficher les tags » : coupé, ni les tags ni leur place.
+                             if (BrowsePrefs.showTags.value && s.tags.isNotEmpty()) {
                                  Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                      for (t in s.tags.take(3)) {
                                          Text(t, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,

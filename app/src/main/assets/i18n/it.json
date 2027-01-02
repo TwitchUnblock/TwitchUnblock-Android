@@ -1290,6 +1290,8 @@
   "settings_player": "Lettore",
   "settings_search": "Cerca un’impostazione",
   "settings_search_none": "Nessuna impostazione corrisponde.",
+  "settings_show_tags": "Mostra i tag",
+  "settings_show_tags_sub": "Sotto il titolo delle live. I tag nascosti restano nascosti.",
   "settings_source": "Server video / Sorgente",
   "settings_twitch_extras": "Punti, drop e pronostici",
   "share": "Condividi",

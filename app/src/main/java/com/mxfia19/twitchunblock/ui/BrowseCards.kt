@@ -178,7 +178,8 @@ fun LiveCard(stream: TwitchStream, pinned: Boolean, showGame: Boolean, modifier:
             if (showGame && stream.game.isNotEmpty()) {
                 Text(stream.game, color = TU.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            // Tags (langue, DropsEnabled…), comme sous les cartes de Twitch.
+            // Tags (langue, DropsEnabled…), comme sous les cartes de Twitch ;
+            // rien avec « Afficher les tags » coupé (TagChips).
             TagChips(stream.tags, Modifier.padding(top = 3.dp))
         }
     }

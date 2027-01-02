@@ -1289,6 +1289,8 @@
   "settings_player": "プレーヤー",
   "settings_search": "設定を検索",
   "settings_search_none": "一致する設定はありません。",
+  "settings_show_tags": "タグを表示",
+  "settings_show_tags_sub": "配信タイトルの下に表示します。非表示にしたタグは表示されません。",
   "settings_source": "動画サーバー / ソース",
   "settings_twitch_extras": "ポイント、Drops、予想",
   "share": "共有",

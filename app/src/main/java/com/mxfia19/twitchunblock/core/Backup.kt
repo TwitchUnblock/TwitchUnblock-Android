@@ -183,6 +183,8 @@ object Backup {
             // Ordre des suivies, sous le nom du site (aussi dans android_customization).
             .put("followSort", BrowsePrefs.followedSort.value)
             .put("homeList", BrowsePrefs.homeList.value)
+            // Tags sous le titre des lives (« Afficher les tags »), propre à l'appareil.
+            .put("showTags", BrowsePrefs.showTags.value)
             // Recommandations de Twitch (pour toi, regardent aussi) : nom commun.
             .put("showRecommendations", BrowsePrefs.recommendations.value)
             .put("discoverRecommended", BrowsePrefs.discoverRecommended.value)
@@ -502,6 +504,7 @@ object Backup {
         bool("pinnedByViewers") { BrowsePrefs.pinnedByViewers.set(it) }
         str("followSort") { it == "viewers" || it == "watched" }?.let { BrowsePrefs.followedSort.set(it) }
         bool("homeList") { BrowsePrefs.homeList.set(it) }
+        bool("showTags") { BrowsePrefs.showTags.set(it) }
         bool("showRecommendations", "android_showRecommendations", "ios_showRecommendations") { BrowsePrefs.recommendations.set(it) }
         bool("discoverRecommended") { BrowsePrefs.discoverRecommended.set(it) }
         int("android_textScale")?.let { TextScale.set(it) }

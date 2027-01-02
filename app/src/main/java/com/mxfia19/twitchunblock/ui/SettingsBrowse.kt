@@ -34,6 +34,10 @@ fun LanguageChoice(nav: Navigator?) {
 @Composable
 fun BrowseSettings(nav: Navigator) {
     Toggle(AppState.t("home_list"), AppState.t("br_home_list_sub"), BrowsePrefs.homeList.value) { BrowsePrefs.homeList.set(it) }
+    // Tags sous le titre des lives (TagChips, fil de Découvrir) ; propre à l'appareil.
+    Toggle(AppState.t("settings_show_tags"), AppState.t("settings_show_tags_sub"), BrowsePrefs.showTags.value) {
+        BrowsePrefs.showTags.set(it)
+    }
     // Chaînes live pour toi, et « Les spectateurs de … regardent aussi » (Recommendations).
     Toggle(AppState.t("reco_setting"), AppState.t("reco_setting_sub"), BrowsePrefs.recommendations.value) {
         BrowsePrefs.recommendations.set(it)

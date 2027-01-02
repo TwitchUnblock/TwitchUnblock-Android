@@ -1,0 +1,20 @@
+{
+  "settings_show_tags": {
+    "fr": "Afficher les tags",
+    "en": "Show tags",
+    "es": "Mostrar etiquetas",
+    "ru": "Показывать теги",
+    "it": "Mostra i tag",
+    "ja": "タグを表示",
+    "zh-Hant": "顯示標籤"
+  },
+  "settings_show_tags_sub": {
+    "fr": "Sous le titre des lives. Les tags masqués le restent.",
+    "en": "Under each live's title. Hidden tags stay hidden.",
+    "es": "Bajo el título de cada directo. Las etiquetas ocultas siguen ocultas.",
+    "ru": "Под названием трансляций. Скрытые теги остаются скрытыми.",
+    "it": "Sotto il titolo delle live. I tag nascosti restano nascosti.",
+    "ja": "配信タイトルの下に表示します。非表示にしたタグは表示されません。",
+    "zh-Hant": "顯示在直播標題下方。已隱藏的標籤仍會隱藏。"
+  }
+}
