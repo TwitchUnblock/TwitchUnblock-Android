@@ -1,5 +1,6 @@
 package com.mxfia19.twitchunblock.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -37,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,8 +61,10 @@ import com.mxfia19.twitchunblock.chat.LiveSyncEstimator
 import com.mxfia19.twitchunblock.chat.RoomModes
 import com.mxfia19.twitchunblock.core.AppState
 import com.mxfia19.twitchunblock.core.Features
+import com.mxfia19.twitchunblock.core.Http
 import com.mxfia19.twitchunblock.core.Logger
 import com.mxfia19.twitchunblock.player.PlaybackSession
+import com.mxfia19.twitchunblock.web.WebSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -111,6 +117,77 @@ private fun ModeChip(icon: String, text: String) {
     Text("$icon $text", color = Warning, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
          modifier = Modifier.clip(RoundedCornerShape(50)).background(Warning.copy(alpha = 0.14f))
              .padding(horizontal = 8.dp, vertical = 4.dp))
+}
+
+/** Ce qui empêche encore d'écrire (ChatGate.kt), sous les modes du salon :
+ *  une ligne à la fois, dans cet ordre — pas follower (avec « Suivre » quand
+ *  la session web permet de suivre sur Twitch), temps de follow qui reste,
+ *  chat des abonnés (avec « S'abonner »), attente du mode lent après un
+ *  message. Comptes à rebours à la seconde. Comme l'avis du site. */
+@Composable
+fun ChatGateLine(client: ChatClient) {
+    val gate = client.gate
+    val m = client.modes
+    val followers = m.followersMinutes
+    // Twitch a dit qui est le compte dans ce salon (USERSTATE) : rien n'est
+    // montré d'abord à un modérateur ou un VIP.
+    val active = client.canSend && !client.readOnly && client.subsExempt != null && !gate.exempt
+    val f = gate.follow
+    LaunchedEffect(active, followers != null, f == null) {
+        if (active && followers != null && f == null) gate.checkFollow()
+    }
+    if (!active) return
+    val followedAt = f?.at
+    val followEnd = if (followers != null && followers > 0 && f?.following == true && followedAt != null)
+        followedAt + followers * 60_000L else 0L
+    val slowEnd = if (m.slowSeconds > 0) gate.slowUntil else 0L
+    // Relu à chaque seconde tant qu'un compte à rebours court.
+    val now by produceState(System.currentTimeMillis(), followEnd, slowEnd) {
+        while (true) {
+            value = System.currentTimeMillis()
+            if (value >= maxOf(followEnd, slowEnd)) break
+            delay(1_000 - value % 1_000 + 20)
+        }
+    }
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    // Icône, texte, bouton (0 : aucun, 1 : Suivre, 2 : S'abonner).
+    val line: Triple<String, String, Int>? = when {
+        followers != null && f?.following == false ->
+            Triple("👥", AppState.t("chat_gate_follow"), if (WebSession.active) 1 else 0)
+        followers != null && followEnd > now ->
+            Triple("⏳", AppState.t("chat_gate_wait").replace("{d}", RoomModes.durationSeconds(((followEnd - now + 999) / 1000).toInt())), 0)
+        m.subsOnly && client.subsExempt == false -> Triple("★", AppState.t("chat_gate_subs"), 2)
+        slowEnd > now -> Triple("🐢", AppState.t("chat_gate_slow").replace("{s}", ((slowEnd - now + 999) / 1000).toString()), 0)
+        else -> null
+    }
+    val (icon, text, action) = line ?: return
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp).clip(RoundedCornerShape(8.dp))
+            .background(Warning.copy(alpha = 0.14f)).padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("$icon $text", color = Warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 3,
+             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        when (action) {
+            1 -> GateButton(AppState.t("follow"), enabled = !gate.followBusy) {
+                Logger.info("CHAT", "Suivre depuis l'avis du chat", client.channel)
+                val app = context.applicationContext
+                gate.followNow { ok -> if (!ok) Toast.makeText(app, AppState.t("follow_failed"), Toast.LENGTH_SHORT).show() }
+            }
+            2 -> GateButton(AppState.t("chat_gate_sub_btn")) {
+                val url = "https://www.twitch.tv/subs/" + Http.encode(client.channel.lowercase())
+                runCatching { uri.openUri(url) }
+                    .onFailure { e -> Logger.warn("CHAT", "Page d'abonnement non ouverte", "${e.javaClass.simpleName}: ${e.message}") }
+            }
+        }
+    }
+}
+
+/** Bouton de l'avis au-dessus du champ, comme « Réessayer » de ReadOnlyBar. */
+@Composable
+private fun GateButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(text, color = Warning, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+         modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(Warning.copy(alpha = 0.18f))
+             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
 /** Règles de la chaîne, à accepter avant d'écrire (comme sur Twitch). */

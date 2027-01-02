@@ -351,7 +351,7 @@ fun MiniPlayerBar(session: PlaybackSession, nav: Navigator, tabsBelow: Boolean) 
             delay(1_000)
         }
     }
-    val title = session.title.ifEmpty { session.channelName ?: (session.request as? PlayRequest.Live)?.login ?: "" }
+    val title = session.shownTitle.ifEmpty { session.channelName ?: (session.request as? PlayRequest.Live)?.login ?: "" }
     val sub = when {
         ended -> AppState.t("p6_live_ended")
         state is PlaybackSession.State.Error -> AppState.t(state.key)

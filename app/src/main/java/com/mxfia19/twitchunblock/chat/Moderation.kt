@@ -43,6 +43,12 @@ object Moderation {
 
     private const val HELIX = "https://api.twitch.tv/helix/"
 
+    /** Exclusion la plus longue acceptée par Twitch : 14 jours (en secondes). */
+    const val TIMEOUT_MAX = 1_209_600
+
+    /** Longueur maximale de la raison d'une exclusion ou d'un bannissement. */
+    const val REASON_MAX = 500
+
     private suspend fun send(method: String, path: String, json: String? = null): Pair<Result, JSONObject?> {
         val endpoint = path.substringBefore('?')
         val r = Auth.helixSend(method, HELIX + path, json)
@@ -80,10 +86,13 @@ object Moderation {
         return Triple(users, maxOf(total, users.size), null)
     }
 
-    /** Exclut un moment (`seconds`, 1 s à 14 jours) ou bannit (null). */
-    suspend fun ban(broadcasterId: String, moderatorId: String, userId: String, seconds: Int?): Result {
+    /** Exclut un moment (`seconds`, 1 s à 14 jours) ou bannit (null), avec
+     *  une raison facultative (`reason`, REASON_MAX caractères au plus). */
+    suspend fun ban(broadcasterId: String, moderatorId: String, userId: String, seconds: Int?,
+                    reason: String? = null): Result {
         val data = JSONObject().put("user_id", userId)
         if (seconds != null) data.put("duration", seconds)
+        reason?.trim()?.take(REASON_MAX)?.takeIf { it.isNotEmpty() }?.let { data.put("reason", it) }
         val (r, _) = send("POST", "moderation/bans?broadcaster_id=$broadcasterId&moderator_id=$moderatorId",
                           JSONObject().put("data", data).toString())
         if (r.ok) Logger.success("CHAT", if (seconds == null) "Personne bannie du chat" else "Personne exclue du chat",

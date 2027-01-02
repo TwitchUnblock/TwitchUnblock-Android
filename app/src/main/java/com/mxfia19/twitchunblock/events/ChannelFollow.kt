@@ -52,6 +52,15 @@ class ChannelFollow(private val scope: CoroutineScope) {
         }
     }
 
+    /** Suivie sur Twitch depuis l'avis du chat (ChatGate) : le bouton le
+     *  montre sans relire Twitch. */
+    fun noteFollowed(login: String) {
+        if (login.equals(this.login, ignoreCase = true) && WebSession.active) {
+            onTwitch = true
+            failed = false
+        }
+    }
+
     fun stop() {
         job?.cancel()
         job = null

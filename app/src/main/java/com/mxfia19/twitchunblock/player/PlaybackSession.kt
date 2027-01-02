@@ -101,6 +101,12 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
     /** Minuterie : heure de la pause (ms), null sans minuterie. */
     var sleepAt by mutableStateOf<Long?>(null)
         private set
+    /** Minuterie : durée choisie (min), montrée tant qu'elle court ; null sans. */
+    var sleepMinutes by mutableStateOf<Int?>(null)
+        private set
+    /** Titre du moment pendant la VOD d'un live (VodTitles) ; null : celui de la VOD. */
+    var momentTitle by mutableStateOf<String?>(null)
+        private set
     /** Miniature de la VOD (téléchargement). */
     var thumbnail by mutableStateOf("")
         private set
@@ -156,6 +162,8 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
      *  la source en cours, annulés par open(). */
     private var retryJob: Job? = null
     private var seekJob: Job? = null
+    /** Titre du moment de la VOD en cours (followVodTitles), annulé par open(). */
+    private var titlesJob: Job? = null
     private var errors = 0
     /** Original pris par Auto (videoKey) : la liste adaptative d'usher reprend
      *  s'il cale deux fois en une minute (onBuffering). */
@@ -242,6 +250,10 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
 
     val isLive: Boolean get() = request is PlayRequest.Live
 
+    /** Titre affiché : celui du moment pendant la VOD d'un live, sinon le
+     *  titre (téléchargement, partage, notification gardent le titre). */
+    val shownTitle: String get() = momentTitle ?: title
+
     /** Identifiant de la VOD lue (chat rejoué, téléchargement). */
     val vodId: String?
         get() = when (val r = request) {
@@ -276,6 +288,8 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
         // résolvait, ou par le menu qualité.
         retryJob?.cancel()
         seekJob?.cancel()
+        titlesJob?.cancel()
+        momentTitle = null
         deadCheck?.cancel()
         deadPlaylist.reset()
         val sameLive = req is PlayRequest.Live && req.login.lowercase() == channelLogin?.lowercase()
@@ -383,6 +397,7 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
                     return
                 }
                 Usage.count("vod")
+                var ownerLogin: String? = null
                 VodApi.metaWithOwner(req.id)?.let { (meta, owner) ->
                     if (title.isEmpty()) title = meta.title
                     thumbnail = meta.thumbnail
@@ -391,6 +406,7 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
                     // Lien collé ou numéro : la chaîne vient de la VOD (avatar,
                     // « Voir la chaîne », notification, historique, téléchargement).
                     if (owner != null) {
+                        ownerLogin = owner.login
                         if (channelLogin == null) setChannel(owner.login, owner.name)
                         if (avatar == null && owner.login.equals(channelLogin, ignoreCase = true)) avatar = owner.avatar
                     }
@@ -425,6 +441,11 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
                     val list = VodApi.chapters(vodId)
                     if (vodId == this@PlaybackSession.vodId) chapters = list
                 }
+                // Titre du moment : titres du live notés par le Worker (VodTitles).
+                val base = title
+                val login = ownerLogin ?: channelLogin
+                titlesJob?.cancel()
+                titlesJob = scope.launch { followVodTitles(vodId, login, base) }
             }
             is PlayRequest.Download -> {
                 val item = Downloads.find(req.vodId)
@@ -704,15 +725,18 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
         if (minutes == null) {
             if (sleepAt != null) Logger.info("PLAYER", "Minuterie annulée")
             sleepAt = null
+            sleepMinutes = null
             return
         }
         Logger.info("PLAYER", "Minuterie réglée", "$minutes min")
         val at = System.currentTimeMillis() + minutes * 60_000L
         sleepAt = at
+        sleepMinutes = minutes
         sleepJob = scope.launch {
             delay(minutes * 60_000L)
             player.pause()
             sleepAt = null
+            sleepMinutes = null
             Logger.info("PLAYER", "Minuterie : lecture mise en pause", "$minutes min")
         }
     }
@@ -859,6 +883,21 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
         }
     }
 
+    /** Titre du moment pendant la VOD `id` d'un live (titres notés par le
+     *  Worker, VodTitles) : relu chaque seconde d'après la position. Rien ne
+     *  change si aucun titre n'a été noté, ou s'ils égalent tous `base`. */
+    private suspend fun followVodTitles(id: String, login: String?, base: String) {
+        val l = login?.lowercase()?.takeIf { it.isNotEmpty() } ?: return
+        val timeline = VodTitles.load(id, l) ?: return
+        val titles = timeline.titles
+        if (titles.isEmpty() || titles.all { it.title == base }) return
+        while (scope.isActive && vodId == id) {
+            val now = VodTitles.at(titles, timeline.start, player.currentPosition)?.takeIf { it != base }
+            if (now != momentTitle) momentTitle = now
+            delay(1_000)
+        }
+    }
+
     private fun saveProgress() {
         val id = resumeId
         if (id != null && state is State.Ready && !(isOffline && Downloads.find(id)?.isPart == true)) {
@@ -872,6 +911,7 @@ class PlaybackSession(private val context: Context, parent: CoroutineScope, priv
         job?.cancel()
         tickJob?.cancel()
         sleepJob?.cancel()
+        titlesJob?.cancel()
         if (main) {
             PlayerHolder.detach(this)
             com.mxfia19.twitchunblock.drops.DropsHeartbeat.stop()

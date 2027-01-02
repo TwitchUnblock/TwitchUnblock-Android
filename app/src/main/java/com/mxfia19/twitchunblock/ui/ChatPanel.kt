@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -532,6 +533,8 @@ private fun ChatInput(client: ChatClient, draft: TextFieldValue, onDraft: (TextF
         if (suggestions.isNotEmpty()) ChatSuggestions(suggestions) { onDraft(completeWord(draft, it.text)) }
         // Modes du salon (followers, abonnés, lent…) : sus avant d'écrire.
         RoomModesLine(client.modes)
+        // Ce qui empêche encore d'écrire (ChatBars.kt) : follow, abonnés, mode lent.
+        ChatGateLine(client)
         Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             // Cloche des notifications de live de la chaîne (suivie, notifications actives).
             NotifBell(client.channel, Modifier.size(40.dp))
@@ -555,7 +558,11 @@ private fun ChatInput(client: ChatClient, draft: TextFieldValue, onDraft: (TextF
                                                   autoCorrectEnabled = ChatOptions.keyboardSuggestions.value),
                 keyboardActions = KeyboardActions(onSend = { send() }),
                 colors = fieldColors(),
-                modifier = Modifier.weight(1f),
+                // Suivie entre-temps (bouton du lecteur, autre appareil) : le
+                // follow est relu au toucher du champ (au plus toutes les 5 s).
+                modifier = Modifier.weight(1f).onFocusChanged { state ->
+                    if (state.isFocused && client.modes.followersMinutes != null) client.gate.checkFollow()
+                },
             )
             IconButton(onClick = { send() }, enabled = client.canSend && draft.text.isNotBlank()) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = AppState.t("fb_send"), tint = TU.primary)

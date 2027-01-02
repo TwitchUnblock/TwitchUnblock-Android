@@ -1401,5 +1401,9 @@
   "réponse sans liste": "response without a list",
   "· liste mondiale de Twitch": "· Twitch's worldwide list",
   "liste gardée": "list kept",
-  "Direct recommandé ouvert": "Recommended live opened"
+  "Direct recommandé ouvert": "Recommended live opened",
+  "Date du follow indisponible": "Follow date unavailable",
+  "Suivre depuis l'avis du chat": "Follow from the chat notice",
+  "Page d'abonnement non ouverte": "Subscription page not opened",
+  "Titres du live notés pendant la VOD": "Stream titles noted during the VOD"
 }

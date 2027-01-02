@@ -1,0 +1,14 @@
+{
+  "_indirect": {
+    "keys": ["mod_unit_s", "mod_unit_min", "mod_unit_h", "mod_unit_d"]
+  },
+  "sleep_chosen": {
+    "fr": "Durée choisie : {d}",
+    "en": "Chosen length: {d}",
+    "es": "Duración elegida: {d}",
+    "ru": "Выбранное время: {d}",
+    "it": "Durata scelta: {d}",
+    "ja": "設定した時間: {d}",
+    "zh-Hant": "設定的時長：{d}"
+  }
+}

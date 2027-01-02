@@ -246,7 +246,7 @@ fun PlayerVideoOverlay(session: PlaybackSession) {
                 // Paysage (pas de barre d'infos) : le titre, souvent coupé, ouvre sa fiche.
                 if (landscape) {
                     Column(Modifier.clickable { PlayerUi.infoOpen = true }) {
-                        Text(session.title.ifEmpty { session.channelName ?: "" }, color = Color.White, fontSize = 15.sp,
+                        Text(session.shownTitle.ifEmpty { session.channelName ?: "" }, color = Color.White, fontSize = 15.sp,
                              fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val sub = listOfNotNull(
                             session.channelName?.takeIf { session.title.isNotEmpty() },
@@ -500,7 +500,7 @@ private fun InfoCard(session: PlaybackSession, nav: Navigator) {
                 SelectionContainer {
                     // Les @pseudo du titre ouvrent leur chaîne (carte de
                     // deputize7538, 22/11), comme sur l'iPhone et le site.
-                    Text(titleWithMentions(session.title.ifEmpty { session.channelName ?: "" }) { mention ->
+                    Text(titleWithMentions(session.shownTitle.ifEmpty { session.channelName ?: "" }) { mention ->
                         close()
                         nav.push(Screen.Channel(mention))
                     }, color = TU.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)

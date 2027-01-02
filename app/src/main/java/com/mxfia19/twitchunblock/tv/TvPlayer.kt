@@ -195,7 +195,7 @@ fun TvPlayer(request: PlayRequest, onMulti: (String) -> Unit = {}, onChannel: (S
         if (hint && session.state is PlaybackSession.State.Ready) {
             Column(Modifier.align(Alignment.TopStart).padding(24.dp).clip(RoundedCornerShape(10.dp))
                 .background(Color(0xB3000000)).padding(14.dp)) {
-                Text(session.title.ifEmpty { session.channelName ?: "" }, color = Color.White, fontSize = 18.sp,
+                Text(session.shownTitle.ifEmpty { session.channelName ?: "" }, color = Color.White, fontSize = 18.sp,
                      fontWeight = FontWeight.Bold, maxLines = 1)
                 val sub = listOfNotNull(session.channelName, session.game.takeIf { it.isNotEmpty() },
                                         if (session.isLive) "● " + Format.viewers(session.viewers) else null)
@@ -281,9 +281,12 @@ private fun TvPlayerMenu(session: PlaybackSession, hasChat: Boolean, modifier: M
         if (chatMenu) {
             TvChatMenu(session.channelLogin, first, onDone)
         } else if (sleep) {
-            Text(AppState.t("sleep_timer"), color = TU.muted, fontSize = 14.sp)
+            // Minuterie en cours : la durée choisie reste affichée, et cochée si
+            // c'est l'une des durées proposées.
+            Text(AppState.t("sleep_timer") + com.mxfia19.twitchunblock.ui.sleepSuffix(session), color = TU.muted, fontSize = 14.sp)
+            val chosen = session.sleepMinutes.takeIf { session.sleepAt != null }
             com.mxfia19.twitchunblock.ui.sleepChoices.forEachIndexed { i, m ->
-                TvButton(com.mxfia19.twitchunblock.ui.sleepLabel(m),
+                TvButton(com.mxfia19.twitchunblock.ui.sleepLabel(m) + if (m == chosen) "  ✓" else "", selected = m == chosen,
                          modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).fillMaxWidth()) {
                     session.setSleepTimer(m)
                     onDone()
@@ -323,7 +326,7 @@ private fun MainMenu(session: PlaybackSession, hasChat: Boolean, first: FocusReq
                 onChat()
             }
         }
-        TvButton(AppState.t("sleep_timer") + (session.sleepAt?.let { "  ✓" } ?: ""),
+        TvButton(AppState.t("sleep_timer") + com.mxfia19.twitchunblock.ui.sleepSuffix(session),
                  modifier = (if (firstOn == "sleep") Modifier.focusRequester(first) else Modifier).fillMaxWidth()) {
             onSleep()
         }

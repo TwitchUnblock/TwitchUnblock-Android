@@ -76,12 +76,18 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
      *  broadcaster du USERSTATE) : outils de modération de la fiche. */
     var isModerator by mutableStateOf(false)
         private set
+    /** Le compte est VIP de ce chat (badge vip du USERSTATE) : les modes du
+     *  salon ne le bloquent pas (ChatGate). */
+    var isVip by mutableStateOf(false)
+        private set
     /** Le mode abonnés ne bloque pas le compte : abonné ou fondateur (badges
      *  ou badge-info), modérateur, VIP ou la chaîne, d'après le USERSTATE ;
      *  null tant que Twitch ne l'a pas dit (chat anonyme, pas encore rejoint).
      *  Récompense « message en mode abonnés » (RewardsPanel). */
     var subsExempt by mutableStateOf<Boolean?>(null)
         private set
+    /** Ce qui empêche encore d'écrire, dit au-dessus du champ (ChatGate.kt). */
+    val gate = ChatGate(this, scope)
     /** Chaîne suivie en direct par BetterTTV (emotes ajoutées, BTTV Pro). */
     private var bttvChannel: String? = null
 
@@ -164,6 +170,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         connected = false
         canSend = false
         isModerator = false
+        isVip = false
         subsExempt = null
     }
 
@@ -309,6 +316,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         val gen = ++generation
         // Modérateur ou non : redit par le USERSTATE de cette connexion.
         isModerator = false
+        isVip = false
         subsExempt = null
         val token = if (anonymous) null else AppState.token
         val login = AppState.user?.login
@@ -440,6 +448,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
                             it.startsWith("moderator/") || it.startsWith("lead_moderator/") || it.startsWith("broadcaster/")
                         }
                         if (isModerator != wasModerator) Logger.info("CHAT", "Modération du chat", "#$channel · " + (if (isModerator) "oui" else "non"))
+                        isVip = usedToken != null && !readOnly && myBadges.any { it.startsWith("vip/") }
                         val info = line.tags["badge-info"].orEmpty().split(',')
                         subsExempt = if (usedToken == null || readOnly) null else
                             myBadges.any { b -> SUBS_EXEMPT.any { b.startsWith(it) } } ||
@@ -513,6 +522,7 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         if (key != null) {
             Logger.warn("CHAT", "Message refusé : $id", msg)
             removeRecentEcho()
+            gate.onRejected(id)
             val minutes = modes.followersMinutes ?: 0
             add(system(AppState.t(key)
                 .replace("{d}", if (minutes > 0) RoomModes.duration(minutes) else "")
@@ -818,6 +828,8 @@ class ChatClient(val channel: String, private val scope: CoroutineScope) {
         val echoId = if (text.startsWith("/") && !text.startsWith("/me ")) null else "local-${System.nanoTime()}"
         sentEchoes.addLast(echoId to System.currentTimeMillis())
         while (sentEchoes.size > 20) sentEchoes.removeFirst()
+        // Message (pas une commande) : l'attente du mode lent commence (ChatGate).
+        if (echoId != null) gate.noteSent()
         val me = AppState.user ?: return true
         if (echoId == null) return true
         val action = text.startsWith("/me ")

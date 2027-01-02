@@ -208,6 +208,13 @@ fun sleepLabel(minutes: Int): String = when (minutes) {
     else -> "$minutes ${AppState.t("sleep_minutes")}"
 }
 
+/** « · 45 min » après « Minuteur de veille » tant qu'une minuterie court (menus
+ *  du lecteur, téléphone et TV) ; vide sans. */
+fun sleepSuffix(session: PlaybackSession): String {
+    if (session.sleepAt == null) return ""
+    return session.sleepMinutes?.let { " · " + sleepLabel(it) } ?: "  ✓"
+}
+
 /** Chat rejoué d'une VOD, ou d'un clip (sa VOD d'origine) : suit la position
  *  de lecture (ChatReplay.kt). */
 @Composable
@@ -287,6 +294,12 @@ fun PlayerScreen(session: PlaybackSession, nav: Navigator) {
     val events = remember { LiveEvents(scope) }
     val pinned = remember { PinnedWatcher(scope) }
     val raids = remember { RaidWatcher(scope) }
+    // Suivie depuis l'avis au-dessus du champ du chat (ChatGate) : le bouton
+    // Suivre au-dessus du chat suit.
+    DisposableEffect(chat, events) {
+        chat?.gate?.onFollowed = { login -> events.follow.noteFollowed(login) }
+        onDispose { chat?.gate?.onFollowed = null }
+    }
     // Refermé au changement de chaîne (raid, autre direct) : le nouveau direct
     // s'ouvrait sur les récompenses de l'ancienne.
     var rewardsOpen by remember(chatLogin) { mutableStateOf(false) }
@@ -584,7 +597,7 @@ private fun InfoBar(session: PlaybackSession, nav: Navigator, onChat: (() -> Uni
         Spacer(Modifier.width(10.dp))
         // Titre souvent coupé : le toucher ouvre sa fiche (titre en entier…).
         Column(Modifier.weight(1f).clickable { PlayerUi.infoOpen = true }) {
-            Text(session.title.ifEmpty { session.channelName ?: "" }, color = TU.text, fontSize = 14.sp,
+            Text(session.shownTitle.ifEmpty { session.channelName ?: "" }, color = TU.text, fontSize = 14.sp,
                  fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val parts = mutableListOf<String>()
             session.channelName?.let { parts += it }
@@ -695,7 +708,8 @@ private fun MoreMenu(session: PlaybackSession, nav: Navigator) {
                         })
                     }
                     DropdownMenuItem(
-                        text = { Text(AppState.t("sleep_timer") + (session.sleepAt?.let { "  ✓" } ?: "")) },
+                        // Minuterie en cours : la durée choisie reste affichée.
+                        text = { Text(AppState.t("sleep_timer") + sleepSuffix(session)) },
                         onClick = { page = 1 },
                     )
                     // Vitesse, aller à une heure, compresseur audio (PlayerAddons.kt).

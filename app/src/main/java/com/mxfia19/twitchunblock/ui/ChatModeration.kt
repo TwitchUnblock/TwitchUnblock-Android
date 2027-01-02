@@ -4,7 +4,10 @@ import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,11 +18,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,17 +40,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mxfia19.twitchunblock.chat.ChatClient
 import com.mxfia19.twitchunblock.chat.ChatMessage
 import com.mxfia19.twitchunblock.chat.Moderation
+import com.mxfia19.twitchunblock.chat.RoomModes
 import com.mxfia19.twitchunblock.core.AppState
 import com.mxfia19.twitchunblock.core.Auth
 import com.mxfia19.twitchunblock.core.Logger
@@ -220,12 +231,18 @@ fun modDuration(seconds: Int): String {
         .format(Measure(n, unit))
 }
 
+/** Unités de la durée d'exclusion au choix : secondes et clé du texte
+ *  (mêmes clés que l'iPhone). */
+private val TIMEOUT_UNITS = listOf(1 to "mod_unit_s", 60 to "mod_unit_min", 3600 to "mod_unit_h", 86400 to "mod_unit_d")
+
 /**
  * Modération dans la fiche d'une personne, pour un modérateur de ce chat :
  * retirer le message touché, bannir (confirmé), débannir, exclure 1 min,
- * 10 min, 1 h ou 24 h, par Helix au nom du compte. Outils pas encore
- * activés : le bouton qui les demande. Le chat montre ensuite l'effet comme
- * toute modération (CLEARMSG, CLEARCHAT).
+ * 10 min, 1 h ou 24 h, ou une durée au choix (nombre et unité, de 1 s à
+ * 14 jours), par Helix au nom du compte. Une raison facultative part avec
+ * les exclusions et les bannissements. Outils pas encore activés : le bouton
+ * qui les demande. Le chat montre ensuite l'effet comme toute modération
+ * (CLEARMSG, CLEARCHAT).
  */
 @Composable
 fun ModerationRows(who: String, name: String, client: ChatClient, message: ChatMessage?) {
@@ -235,6 +252,14 @@ fun ModerationRows(who: String, name: String, client: ChatClient, message: ChatM
     var confirmBan by remember { mutableStateOf(false) }
     var enabling by remember { mutableStateOf(false) }
     var removed by remember(message?.id) { mutableStateOf(false) }
+    // Raison facultative (Twitch : 500 caractères au plus), envoyée avec les
+    // exclusions et les bannissements.
+    var reason by remember(who) { mutableStateOf("") }
+    // Durée au choix : nombre et unité (minutes d'abord, comme le site).
+    var customAmount by remember(who) { mutableStateOf("") }
+    var customUnit by remember { mutableStateOf(60) }
+    var unitsOpen by remember { mutableStateOf(false) }
+    var customError by remember(who) { mutableStateOf<String?>(null) }
     val toast = { text: String -> Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
 
     // kind : delete, timeout (seconds), ban, unban.
@@ -246,6 +271,7 @@ fun ModerationRows(who: String, name: String, client: ChatClient, message: ChatM
             return
         }
         busy = true
+        val why = if (kind == "timeout" || kind == "ban") reason.trim().ifEmpty { null } else null
         scope.launch {
             val broadcaster = client.roomId ?: Moderation.userId(client.channel.lowercase())
             val target = message?.userId?.takeIf { it.isNotEmpty() }
@@ -264,16 +290,18 @@ fun ModerationRows(who: String, name: String, client: ChatClient, message: ChatM
             } else if (kind == "unban") {
                 Moderation.unban(broadcaster, me, target)
             } else {
-                // Exclusion (seconds) ou bannissement (null).
-                Moderation.ban(broadcaster, me, target, if (kind == "timeout") seconds else null)
+                // Exclusion (seconds) ou bannissement (null), avec la raison.
+                Moderation.ban(broadcaster, me, target, if (kind == "timeout") seconds else null, why)
             }
             busy = false
+            // Partie avec la sanction : le champ se vide pour la suivante.
+            if (result.ok && why != null && reason.trim() == why) reason = ""
             if (result.ok) {
                 if (kind == "delete") removed = true
                 toast(when (kind) {
                     "delete" -> AppState.t("mod_done_delete")
                     "unban" -> AppState.t("mod_done_unban").replace("{u}", name)
-                    "timeout" -> AppState.t("mod_done_timeout").replace("{u}", name).replace("{d}", modDuration(seconds ?: 60))
+                    "timeout" -> AppState.t("mod_done_timeout").replace("{u}", name).replace("{d}", RoomModes.durationSeconds(seconds ?: 60))
                     else -> AppState.t("mod_done_ban").replace("{u}", name)
                 })
             } else {
@@ -282,11 +310,30 @@ fun ModerationRows(who: String, name: String, client: ChatClient, message: ChatM
         }
     }
 
+    // Durée au choix : 1 s à 14 jours, sinon refusée avec la limite.
+    fun customTimeout() {
+        val secs = customAmount.toLongOrNull()?.let { it * customUnit }
+        if (secs == null || secs < 1 || secs > Moderation.TIMEOUT_MAX) {
+            customError = AppState.t("mod_custom_range").replace("{d}", RoomModes.durationSeconds(Moderation.TIMEOUT_MAX))
+            return
+        }
+        customError = null
+        moderate("timeout", secs.toInt())
+    }
+
     Text(AppState.t("mod_title").uppercase(), color = TU.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
          modifier = Modifier.padding(start = 12.dp, top = 10.dp))
     if (!Auth.modTools.value) {
         LinkRow(AppState.t("cu_mod_enable")) { enabling = true }
     } else {
+        OutlinedTextField(
+            value = reason,
+            onValueChange = { if (it.length <= Moderation.REASON_MAX) reason = it },
+            placeholder = { Text(AppState.t("mod_reason_ph"), color = TU.muted, fontSize = 13.sp) },
+            singleLine = true,
+            colors = fieldColors(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        )
         val canDelete = message != null && !removed && !message.deleted && message.notice == null &&
             message.tokens.isNotEmpty() && !message.id.startsWith("local-")
         if (canDelete) ModRow(AppState.t("mod_delete"), TU.danger) { moderate("delete") }
@@ -305,6 +352,46 @@ fun ModerationRows(who: String, name: String, client: ChatClient, message: ChatM
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedTextField(
+                value = customAmount,
+                onValueChange = { v ->
+                    customAmount = v.filter { it.isDigit() }.take(7)
+                    customError = null
+                },
+                placeholder = { Text(AppState.t("mod_custom"), color = TU.muted, fontSize = 13.sp, maxLines = 1) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { customTimeout() }),
+                colors = fieldColors(),
+                modifier = Modifier.weight(1f),
+            )
+            // Unité : secondes, minutes, heures ou jours.
+            Box {
+                val unitKey = TIMEOUT_UNITS.firstOrNull { it.first == customUnit }?.second ?: "mod_unit_min"
+                Text(AppState.t(unitKey) + " ▾", color = TU.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(TU.surfaceHi)
+                         .clickable { unitsOpen = true }.padding(horizontal = 10.dp, vertical = 12.dp)
+                         .semantics { contentDescription = AppState.t("mod_custom_unit") + " · " + AppState.t(unitKey) })
+                DropdownMenu(expanded = unitsOpen, onDismissRequest = { unitsOpen = false }) {
+                    for ((unit, key) in TIMEOUT_UNITS) {
+                        DropdownMenuItem(text = { Text(AppState.t(key), color = if (unit == customUnit) TU.primary else TU.text) },
+                                         onClick = {
+                                             customUnit = unit
+                                             customError = null
+                                             unitsOpen = false
+                                         })
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = { customTimeout() }, enabled = !busy,
+                       modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Text("⏱ " + AppState.t("mod_timeout_btn"), color = TU.text, fontSize = 13.sp, maxLines = 1,
+                 overflow = TextOverflow.Ellipsis)
+        }
+        customError?.let { Text(it, color = TU.danger, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) }
     }
     if (confirmBan) AlertDialog(
         onDismissRequest = { confirmBan = false },
